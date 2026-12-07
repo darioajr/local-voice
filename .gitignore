@@ -1,0 +1,28 @@
+# Ambiente Python
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Modelos baixados (~5 GB): recrie em "Modelos offline"
+models/
+
+# Áudios gerados
+output/
+
+# Gravações de voz: dado pessoal (permite clonar a voz de alguém). Não versione.
+voices/
+
+# Streamlit
+.streamlit/secrets.toml
+
+# Ferramentas / sistema
+.DS_Store
+.idea/
+.vscode/
+graphify-out/
+*.log

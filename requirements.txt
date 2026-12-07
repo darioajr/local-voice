@@ -1,0 +1,16 @@
+# Python 3.11 recomendado (testado em 3.11.15, macOS Apple Silicon).
+# chatterbox-tts fixa torch==2.6.0, transformers==5.2.0 e numpy<2.
+
+# Motores de voz
+chatterbox-tts==0.1.7
+coqui-tts==0.28.0
+six                 # dependência do coqui-tts que não vem declarada no pacote
+
+# Interface
+streamlit==1.68.0
+pyarrow>=14,<22     # pyarrow 22+ exige NumPy 2, incompatível com chatterbox (numpy<2)
+
+# Áudio
+sounddevice         # usado por record.py (gravação pelo terminal)
+soundfile
+librosa==0.11.0
