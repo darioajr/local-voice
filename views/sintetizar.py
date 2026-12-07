@@ -1,113 +1,101 @@
+import io
+import zipfile
 from pathlib import Path
 
 import streamlit as st
 
 from common import (
     current_engine,
-    current_person,
     get_model,
     progress_ui,
     render_params,
     safe_name,
     synthesize_to_file,
 )
-from engines import Segment, split_text
-from people import list_people, match_person, parse_script
-
-SINGLE, DIALOGUE = "Uma pessoa", "Diálogo (várias pessoas)"
+from engines import split_text
+from people import Person, list_people
 
 engine = current_engine()
 
-st.header("🗣️ Gerar áudio com voz clonada")
+st.header("🗣️ Gerar fala com os perfis de voz")
 
 if not engine.available():
     st.warning(f"{engine.label} não está baixado. Vá em **Modelos offline** para baixá-lo.")
 
-mode = st.segmented_control(
-    "Modo", [SINGLE, DIALOGUE], default=SINGLE, key="synth_mode",
-) or SINGLE
+all_people = list_people()
+people = {p.slug: p for p in all_people if p.voices()}
+if not people:
+    st.info("Nenhum perfil com voz gravada ainda. Cadastre em **Perfis de voz**.")
+    st.page_link("views/perfis.py", label="Cadastrar perfil de voz", icon="👥")
+    st.stop()
 
 
-# ---------------------------------------------------------------- montar trechos
-def single_person_segments() -> tuple[list[Segment], str]:
-    person = current_person()
-    voice_path = st.session_state.get("voice_path")
-    if person and voice_path:
-        st.caption(f"Motor: **{engine.label}** · Pessoa: **{person.name}** · "
-                   f"Voz: `{Path(voice_path).name}` (troque na barra lateral)")
-    else:
-        st.warning("Escolha uma pessoa com voz na barra lateral.")
+# ---------------------------------------------------------------- quem fala
+def select_all():
+    st.session_state["synth_people"] = list(people)
 
-    text = st.text_area("Texto", height=160, key="single_text",
-                        placeholder="Digite o texto que será falado com a voz escolhida...")
+
+# Descarta perfis apagados da seleção; com um perfil só, já vem marcado.
+default = list(people) if len(people) == 1 else []
+st.session_state["synth_people"] = [
+    s for s in st.session_state.get("synth_people", default) if s in people
+]
+c1, c2 = st.columns([5, 1], vertical_alignment="bottom")
+slugs = c1.multiselect(
+    "Perfis de voz", list(people), format_func=lambda s: people[s].name, key="synth_people",
+    placeholder="Escolha um ou mais perfis",
+    help="Cada perfil escolhido gera o seu próprio áudio.",
+)
+c2.button("Todos", on_click=select_all, disabled=len(slugs) == len(people), width="stretch")
+
+no_voice = [p.name for p in all_people if p.slug not in people]
+if no_voice:
+    st.caption("Ainda sem voz gravada: " + ", ".join(no_voice))
+
+
+# ---------------------------------------------------------------- o que falar
+def pick_voice(person: Person) -> str:
+    """Voz do perfil. Só pergunta se a pessoa tiver mais de uma."""
+    voices = [v.name for v in person.voices()]
+    if len(voices) == 1:
+        return str(person.dir / voices[0])
+    chosen = st.selectbox(f"Voz de {person.name}", voices, key=f"synth_voice_{person.slug}",
+                          index=voices.index(person.default_voice().name))
+    return str(person.dir / chosen)
+
+
+def parts_caption(text: str):
     n = len(split_text(text, engine.max_chars))
     if n > 1:
         st.caption(f"Texto longo: será gerado em {n} partes e emendado automaticamente.")
-    if not (text.strip() and voice_path):
-        return [], ""
-    prefix = person.slug if person else "audio"
-    return [Segment(text.strip(), voice_path, person.name if person else "")], prefix
 
 
-def dialogue_segments() -> tuple[list[Segment], str]:
-    people = [p for p in list_people() if p.voices()]
-    if len(people) < 1:
-        st.warning("Nenhuma pessoa tem voz ainda. Grave em **Treinar gravação**.")
-        return [], ""
+per_person = len(slugs) > 1 and st.toggle("Texto diferente para cada perfil", key="synth_per_person")
 
-    example = "\n".join(
-        f"{p.name}: {fala}" for p, fala in zip(
-            (people * 2)[:3],
-            ["Oi! Tudo bem com você?", "Tudo ótimo, e por aí? Quanto tempo!", "Pois é, vamos marcar um café."],
-        )
-    )
-    st.caption(
-        "Uma fala por linha, no formato `Nome: fala`. Linhas sem nome continuam a fala anterior. "
-        "Pessoas com voz: " + ", ".join(f"**{p.name}**" for p in people)
-    )
-    script = st.text_area("Roteiro", height=220, key="dialogue_script", placeholder=example)
-    if not script.strip():
-        return [], ""
+shared_text = ""
+if not per_person:
+    shared_text = st.text_area("Texto", height=160, key="synth_text",
+                               placeholder="Digite o texto que cada perfil escolhido vai falar...")
+    parts_caption(shared_text)
 
-    try:
-        lines = parse_script(script)
-    except ValueError as exc:
-        st.error(str(exc))
-        return [], ""
-
-    speakers = list(dict.fromkeys(line.speaker for line in lines))
-    unknown = [s for s in speakers if match_person(s, people) is None]
-    if unknown:
-        st.error(
-            "Sem voz cadastrada para: " + ", ".join(f"**{s}**" for s in unknown)
-            + ". Use um destes nomes: " + ", ".join(p.name for p in people)
-            + ", ou cadastre a pessoa na barra lateral."
-        )
-        return [], ""
-
-    st.markdown("**Vozes do diálogo**")
-    voice_for = {}
-    cols = st.columns(min(len(speakers), 3))
-    for i, speaker in enumerate(speakers):
-        person = match_person(speaker, people)
-        voices = person.voices()
-        default = person.default_voice()
-        with cols[i % len(cols)]:
-            count = sum(1 for line in lines if line.speaker == speaker)
-            chosen = st.selectbox(
-                f"{speaker} ({count} fala{'s' if count > 1 else ''})",
-                voices,
-                index=voices.index(default),
-                format_func=lambda v: v.name,
-                key=f"dlg_voice_{person.slug}",
-            )
-            voice_for[speaker] = str(chosen)
-
-    segments = [Segment(line.text, voice_for[line.speaker], line.speaker) for line in lines]
-    return segments, "dialogo"
-
-
-segments, prefix = single_person_segments() if mode == SINGLE else dialogue_segments()
+jobs: list[tuple[Person, str, str]] = []  # (pessoa, voz, texto)
+without_text = []
+for slug in slugs:
+    person = people[slug]
+    text = shared_text
+    if per_person:
+        with st.container(border=True):
+            text = st.text_area(f"Texto de {person.name}", height=100, key=f"synth_text_{slug}")
+            parts_caption(text)
+            voice = pick_voice(person)
+    else:
+        voice = pick_voice(person)
+    if text.strip():
+        jobs.append((person, voice, text.strip()))
+    else:
+        without_text.append(person.name)
+if per_person and jobs and without_text:
+    st.caption("Sem texto, não serão gerados: " + ", ".join(without_text))
 
 # ---------------------------------------------------------------- opções comuns
 langs = engine.languages
@@ -122,41 +110,45 @@ with col_lang:
         key=f"lang_{engine.key}",
     )
 with col_name:
-    out_name = st.text_input("Nome do arquivo (opcional)", placeholder=prefix or "audio")
+    out_name = st.text_input("Nome do arquivo (opcional)", placeholder="o nome do perfil é acrescentado")
 
 with st.expander("Parâmetros avançados"):
     params = render_params(engine)
-    segment_pause = 0.5
-    if mode == DIALOGUE:
-        segment_pause = st.slider("Pausa entre falas (s)", 0.0, 2.0, 0.5, 0.1)
 
-ready = bool(segments) and engine.available()
-if st.button("Gerar áudio", type="primary", disabled=not ready):
+# ---------------------------------------------------------------- gerar
+label = f"Gerar {len(jobs)} áudios" if len(jobs) > 1 else "Gerar áudio"
+if st.button(label, type="primary", disabled=not (jobs and engine.available())):
     with st.spinner(f"Carregando {engine.label}..."):
         get_model(engine)  # carrega antes, para a barra medir só a geração
-    progress, clear_progress = progress_ui()
-    try:
-        path, elapsed = synthesize_to_file(
-            engine, segments, language, params,
-            prefix=safe_name(out_name, prefix) if out_name.strip() else prefix,
-            progress=progress,
-            segment_pause=segment_pause,
-        )
-    except Exception as exc:  # mostra o erro na UI em vez de derrubar o app
+    results = st.session_state["last_outputs"] = []
+    for i, (person, voice, text) in enumerate(jobs, start=1):
+        progress, clear_progress = progress_ui(f"Perfil {i}/{len(jobs)} · {person.name}")
+        prefix = f"{safe_name(out_name)}_{person.slug}" if out_name.strip() else person.slug
+        try:
+            path, elapsed = synthesize_to_file(engine, text, language, params, voice,
+                                               prefix=prefix, progress=progress)
+            results.append({"name": person.name, "path": str(path), "elapsed": elapsed})
+        except Exception as exc:  # um perfil com erro não impede os outros
+            st.error(f"Falha ao gerar a fala de {person.name}: {exc}")
         clear_progress()
-        st.error(f"Falha na geração: {exc}")
-        st.stop()
-    clear_progress()
-    st.session_state["last_output"] = str(path)
-    st.session_state["last_elapsed"] = elapsed
 
-last = st.session_state.get("last_output")
-if last and Path(last).exists():
-    st.success(f"Gerado em {st.session_state['last_elapsed']:.2f}s → `output/{Path(last).name}`")
-    st.audio(last)
-    st.download_button(
-        "Baixar WAV",
-        data=Path(last).read_bytes(),
-        file_name=Path(last).name,
-        mime="audio/wav",
-    )
+# ---------------------------------------------------------------- resultados
+outputs = [r for r in st.session_state.get("last_outputs", []) if Path(r["path"]).exists()]
+if outputs:
+    st.divider()
+    st.subheader("Áudios gerados")
+for r in outputs:
+    path = Path(r["path"])
+    with st.container(border=True):
+        c1, c2 = st.columns([4, 1], vertical_alignment="center")
+        c1.markdown(f"**{r['name']}** · {r['elapsed']:.0f} s para gerar · `output/{path.name}`")
+        c2.download_button("Baixar WAV", data=path.read_bytes(), file_name=path.name,
+                           mime="audio/wav", key=f"dl_{path.name}", width="stretch")
+        st.audio(str(path))
+if len(outputs) > 1:
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as zf:
+        for r in outputs:
+            zf.write(r["path"], Path(r["path"]).name)
+    st.download_button("Baixar todos (ZIP)", data=buffer.getvalue(),
+                       file_name="localvoice.zip", mime="application/zip")

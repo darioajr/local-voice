@@ -4,7 +4,8 @@ Exemplos:
     python synthesize.py                                     # pergunta o texto
     python synthesize.py "Olá, mundo!" --pessoa dario
     python synthesize.py "Olá!" --engine xtts_v2 --lang pt --voice voices/dario/dario.wav
-    python synthesize.py --dialogo roteiro.txt               # linhas "Nome: fala"
+    python synthesize.py "Olá!" --pessoa dario --pessoa maria  # um áudio por perfil
+    python synthesize.py "Olá!" --todas                      # todos os perfis com voz
     python synthesize.py --list-engines
     python synthesize.py --list-pessoas
 """
@@ -15,8 +16,8 @@ from pathlib import Path
 
 import soundfile as sf
 
-from engines import BASE_DIR, DEFAULT_ENGINE, ENGINES, Segment, get_engine
-from people import list_people, match_person, parse_script
+from engines import BASE_DIR, DEFAULT_ENGINE, ENGINES, get_engine
+from people import Person, list_people, match_person
 
 OUTPUT_DIR = BASE_DIR / "output"
 OUTPUT_DIR.mkdir(exist_ok=True)
@@ -34,22 +35,29 @@ def load(engine_key=DEFAULT_ENGINE):
     return engine, _models[engine_key]
 
 
-def voice_of(name: str) -> str:
-    """Voz padrão da pessoa (pelo nome ou slug)."""
-    people = [p for p in list_people() if p.voices()]
+def people_with_voice() -> list[Person]:
+    return [p for p in list_people() if p.voices()]
+
+
+def find_person(name: str) -> Person:
+    """Pessoa com voz, pelo nome ou slug."""
+    people = people_with_voice()
     person = match_person(name, people)
     if person is None:
         available = ", ".join(p.name for p in people) or "nenhuma"
         raise SystemExit(f"Pessoa '{name}' não encontrada ou sem voz. Com voz: {available}")
-    return str(person.default_voice())
+    return person
 
 
-def synthesize_segments(segments, language="pt", engine_key=DEFAULT_ENGINE, output=None,
-                        segment_pause=0.5, **params):
-    """Gera vários trechos (cada um com sua voz) num WAV só."""
-    for seg in segments:
-        if not Path(seg.voice_path).exists():
-            raise FileNotFoundError(f"Gravação não encontrada: {seg.voice_path}")
+def synthesize(text, language="pt", voice=None, engine_key=DEFAULT_ENGINE, output=None, **params):
+    """Gera `text` com a voz `voice` (caminho). Sem voz, usa a da primeira pessoa cadastrada."""
+    if voice is None:
+        people = people_with_voice()
+        if not people:
+            raise FileNotFoundError("Nenhuma voz cadastrada em voices/.")
+        voice = people[0].default_voice()
+    if not Path(voice).exists():
+        raise FileNotFoundError(f"Gravação não encontrada: {voice}")
 
     engine, model = load(engine_key)
     output = Path(output) if output else OUTPUT_DIR / "audio.wav"
@@ -58,13 +66,11 @@ def synthesize_segments(segments, language="pt", engine_key=DEFAULT_ENGINE, outp
 
     def report(p):
         if not p.tokens:  # o Chatterbox já mostra a barra de tokens ("Sampling") no terminal
-            who = f"{p.speaker}: " if p.speaker else ""
-            print(f"[parte {p.chunk + 1}/{p.total_chunks}] {p.stage} · {who}{p.text[:60]}")
+            print(f"[parte {p.chunk + 1}/{p.total_chunks}] {p.stage} · {p.text[:60]}")
 
     print("Gerando áudio...")
     start = time.time()
-    wav, sr = engine.synthesize_segments(model, segments, language, progress=report,
-                                         segment_pause=segment_pause, **defaults)
+    wav, sr = engine.synthesize(model, text, language, str(voice), progress=report, **defaults)
     sf.write(output, wav, sr, subtype="PCM_16")
 
     print(f"Tempo de geração: {time.time() - start:.2f}s")
@@ -72,14 +78,15 @@ def synthesize_segments(segments, language="pt", engine_key=DEFAULT_ENGINE, outp
     return str(output)
 
 
-def synthesize(text, language="pt", voice=None, engine_key=DEFAULT_ENGINE, output=None, **params):
-    """Gera `text` com a voz `voice` (caminho). Sem voz, usa a da primeira pessoa cadastrada."""
-    if voice is None:
-        people = [p for p in list_people() if p.voices()]
-        if not people:
-            raise FileNotFoundError("Nenhuma voz cadastrada em voices/.")
-        voice = people[0].default_voice()
-    return synthesize_segments([Segment(text, str(voice))], language, engine_key, output, **params)
+def synthesize_people(text, people, language="pt", engine_key=DEFAULT_ENGINE, output=None, **params):
+    """Gera `text` uma vez por pessoa, cada uma no seu arquivo: <output>_<pessoa>.wav."""
+    base = Path(output) if output else OUTPUT_DIR / "audio.wav"
+    paths = []
+    for person in people:
+        print(f"\n== {person.name} ==")
+        paths.append(synthesize(text, language, person.default_voice(), engine_key,
+                                base.with_stem(f"{base.stem}_{person.slug}"), **params))
+    return paths
 
 
 def print_engines():
@@ -104,11 +111,11 @@ def main():
     parser.add_argument("text", nargs="?", help="Texto a falar (se omitido, é perguntado).")
     parser.add_argument("--engine", default=DEFAULT_ENGINE, choices=list(ENGINES), help="Motor de voz.")
     parser.add_argument("--lang", default="pt", help="Código do idioma (ex.: pt, en, es).")
-    parser.add_argument("--pessoa", help="Nome da pessoa (usa a voz padrão dela).")
+    parser.add_argument("--pessoa", action="append", default=[],
+                        help="Nome da pessoa (usa a voz padrão dela). Repita para gerar um áudio por pessoa.")
+    parser.add_argument("--todas", action="store_true", help="Gera um áudio para cada pessoa com voz.")
     parser.add_argument("--voice", help="Caminho de um áudio de referência (tem prioridade).")
-    parser.add_argument("--dialogo", help="Arquivo de roteiro com linhas 'Nome: fala'.")
-    parser.add_argument("--pausa", type=float, default=0.5, help="Pausa entre falas no diálogo (s).")
-    parser.add_argument("--output", help="Arquivo WAV de saída.")
+    parser.add_argument("--output", help="Arquivo WAV de saída (com várias pessoas, vira <nome>_<pessoa>.wav).")
     parser.add_argument("--list-engines", action="store_true", help="Lista motores e status.")
     parser.add_argument("--list-pessoas", action="store_true", help="Lista pessoas e vozes.")
     args = parser.parse_args()
@@ -117,14 +124,19 @@ def main():
         print_engines()
     elif args.list_pessoas:
         print_people()
-    elif args.dialogo:
-        lines = parse_script(Path(args.dialogo).read_text(encoding="utf-8"))
-        segments = [Segment(line.text, voice_of(line.speaker), line.speaker) for line in lines]
-        synthesize_segments(segments, args.lang, args.engine, args.output, segment_pause=args.pausa)
+    elif args.voice and (args.todas or len(args.pessoa) > 1):
+        parser.error("--voice vale para um áudio só; não combine com várias pessoas.")
     else:
+        # dict.fromkeys: a mesma pessoa repetida gera um áudio só.
+        people = people_with_voice() if args.todas else list(dict.fromkeys(map(find_person, args.pessoa)))
+        if args.todas and not people:
+            raise SystemExit("Nenhuma pessoa com voz cadastrada.")
         text = args.text or input("Digite o texto: ")
-        voice = args.voice or (voice_of(args.pessoa) if args.pessoa else None)
-        synthesize(text, language=args.lang, voice=voice, engine_key=args.engine, output=args.output)
+        if len(people) > 1:
+            synthesize_people(text, people, args.lang, args.engine, args.output)
+        else:
+            voice = args.voice or (people[0].default_voice() if people else None)
+            synthesize(text, language=args.lang, voice=voice, engine_key=args.engine, output=args.output)
 
 
 if __name__ == "__main__":

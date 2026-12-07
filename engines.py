@@ -89,15 +89,6 @@ class Progress:
     tokens: int = 0       # tokens de fala gerados na parte (só motores que informam)
     max_tokens: int = 0
     stage: str = "gerando"
-    speaker: str = ""     # quem fala (no modo diálogo)
-
-
-@dataclass
-class Segment:
-    """Trecho de texto com a voz que deve falá-lo."""
-    text: str
-    voice_path: str
-    speaker: str = ""
 
 
 ProgressCallback = Callable[[Progress], None]
@@ -184,44 +175,27 @@ class Engine:
     def synthesize(self, model, text: str, language: str, voice_path: str,
                    progress: ProgressCallback | None = None, **params) -> tuple[np.ndarray, int]:
         """Divide o texto, gera parte por parte e emenda com pausas curtas."""
-        return self.synthesize_segments(model, [Segment(text, voice_path)], language,
-                                        progress=progress, **params)
-
-    def synthesize_segments(self, model, segments: list[Segment], language: str,
-                            progress: ProgressCallback | None = None,
-                            segment_pause: float = 0.5, **params) -> tuple[np.ndarray, int]:
-        """Gera vários trechos, cada um com sua voz (ex.: diálogo), num áudio só.
-
-        Cada voz é analisada uma única vez, mesmo que apareça em vários trechos.
-        """
-        jobs = [(seg, chunk) for seg in segments for chunk in split_text(seg.text, self.max_chars)]
-        if not jobs:
+        chunks = split_text(text, self.max_chars)
+        if not chunks:
             raise ValueError("Texto vazio.")
         notify = progress or (lambda _p: None)
 
-        conds = {}
-        for seg in segments:
-            if seg.voice_path not in conds:
-                notify(Progress(0, len(jobs), seg.text, speaker=seg.speaker,
-                                stage=f"analisando a voz {seg.speaker or ''}".strip()))
-                conds[seg.voice_path] = self.prepare(model, seg.voice_path, dict(params))
+        notify(Progress(0, len(chunks), chunks[0], stage="analisando a voz"))
+        cond = self.prepare(model, voice_path, dict(params))
 
         pieces, sr = [], 24000
-        for i, (seg, chunk) in enumerate(jobs):
-            state = Progress(i, len(jobs), chunk, speaker=seg.speaker)
+        for i, chunk in enumerate(chunks):
+            state = Progress(i, len(chunks), chunk)
             notify(state)
 
             def on_step(step, total, state=state):
                 state.tokens, state.max_tokens = step, total
                 notify(state)
 
-            wav, sr = self.generate_chunk(model, conds[seg.voice_path], chunk, language,
-                                          dict(params), on_step)
+            wav, sr = self.generate_chunk(model, cond, chunk, language, dict(params), on_step)
             wav = trim_silence(wav, sr)  # as pausas entre partes ficam só as configuradas
             if pieces:
-                same_segment = jobs[i - 1][0] is seg
-                gap = self.pause_seconds if same_segment else segment_pause
-                pieces.append(np.zeros(int(gap * sr), dtype=np.float32))
+                pieces.append(np.zeros(int(self.pause_seconds * sr), dtype=np.float32))
             pieces.append(wav)
         return np.concatenate(pieces), sr
 
@@ -282,7 +256,7 @@ class ChatterboxEngine(Engine):
 
     def prepare(self, model, voice_path, params):
         model.prepare_conditionals(voice_path, exaggeration=params.get("exaggeration", 0.5))
-        return model.conds  # guardado por voz; reposto no modelo a cada parte
+        return model.conds
 
     def generate_chunk(self, model, cond, text, language, params, on_step):
         from chatterbox.models.t3 import t3 as t3_module

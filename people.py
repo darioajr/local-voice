@@ -1,4 +1,4 @@
-"""Pessoas (perfis de voz) e roteiros de diálogo. Não depende do Streamlit.
+"""Pessoas (perfis de voz). Não depende do Streamlit.
 
 Layout em disco:
     voices/<slug>/pessoa.json     {"name": "Dario"}
@@ -139,35 +139,9 @@ def migrate_legacy_layout():
             legacy_takes.rmdir()
 
 
-# ---------------------------------------------------------------- diálogo
-@dataclass
-class Line:
-    speaker: str   # nome como escrito no roteiro
-    text: str
-
-
-LINE_RE = re.compile(r"^\s*([^:\n]{1,40}?)\s*:\s*(.+)$")
-
-
-def parse_script(script: str) -> list[Line]:
-    """Lê linhas 'Nome: fala'. Linha sem 'Nome:' continua a fala de quem falou antes."""
-    lines: list[Line] = []
-    for raw in script.splitlines():
-        if not raw.strip():
-            continue
-        m = LINE_RE.match(raw)
-        if m:
-            lines.append(Line(m.group(1).strip(), m.group(2).strip()))
-        elif lines:
-            lines[-1].text = f"{lines[-1].text} {raw.strip()}"
-        else:
-            raise ValueError(f"A primeira linha precisa começar com 'Nome:'. Encontrado: {raw.strip()[:60]}")
-    return lines
-
-
-def match_person(speaker: str, people: list[Person]) -> Person | None:
-    """Casa o nome do roteiro com uma pessoa (pelo nome ou slug, sem acento/maiúscula)."""
-    key = slugify(speaker)
+def match_person(name: str, people: list[Person]) -> Person | None:
+    """Acha a pessoa pelo nome ou slug, sem diferenciar acento e maiúscula."""
+    key = slugify(name)
     for p in people:
         if key in (p.slug, slugify(p.name)):
             return p

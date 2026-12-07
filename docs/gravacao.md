@@ -99,10 +99,10 @@ de leitura no total. Cada um foca um grupo de sons e um estilo de fala:
 - **Conversa animada**: comece pelo trecho 5 (*Perguntas e exclamações*).
 
 Você pode montar várias vozes da mesma pessoa a partir dos mesmos takes, com nomes
-diferentes (`dario_formal`, `dario_animado`), e trocar na barra lateral.
+diferentes (`dario_formal`, `dario_animado`), e escolher qual usar em *Sintetizar*.
 
 Cada pessoa tem seus próprios takes (`voices/<pessoa>/takes/`): para gravar outra pessoa,
-selecione-a na barra lateral antes.
+escolha-a em **Quem vai gravar**.
 
 ### Adaptar o roteiro
 

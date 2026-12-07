@@ -9,7 +9,6 @@ from common import (
     RECORD_SAMPLE_RATE,
     analyze_audio,
     current_engine,
-    current_person,
     get_model,
     progress_ui,
     read_audio,
@@ -17,16 +16,21 @@ from common import (
     show_audio_metrics,
     synthesize_to_file,
 )
+from people import list_people
 from training_texts import PASSAGES, PHONEME_CHECKLIST
 
-person = current_person()
-if person is None:
-    st.header("🎤 Treinar gravação")
-    st.warning("Escolha ou adicione uma pessoa na barra lateral (👥 Gerenciar pessoas).")
-    st.stop()
+st.header("🎤 Treinar gravação")
 
-st.header(f"🎤 Treinar gravação · {person.name}")
-st.caption(f"Gravações salvas em `voices/{person.slug}/`. Para gravar outra pessoa, troque na barra lateral.")
+people = {p.slug: p for p in list_people()}
+if not people:
+    st.info("Nenhum perfil cadastrado ainda. Cadastre em **Perfis de voz**.")
+    st.page_link("views/perfis.py", label="Cadastrar perfil de voz", icon="👥")
+    st.stop()
+if st.session_state.get("person_slug") not in people:
+    st.session_state["person_slug"] = next(iter(people))
+person = people[st.selectbox("Quem vai gravar", list(people), format_func=lambda s: people[s].name,
+                             key="person_slug")]
+st.caption(f"Gravações salvas em `voices/{person.slug}/`.")
 st.write(
     "Leia cada trecho em voz alta e grave. Os trechos cobrem todos os sons do português "
     "(vogais, nasais, ditongos, consoantes, encontros) e vários tons de fala. "
@@ -141,13 +145,12 @@ else:
         if peak > 0:
             combined = combined * (10 ** (-1 / 20) / peak)  # normaliza pico em -1 dBFS
         sf.write(target_voice, combined, RECORD_SAMPLE_RATE, subtype="PCM_16")
-        st.session_state["pending_voice"] = target_voice.name
         st.session_state["built_voice"] = str(target_voice)
         st.rerun()
 
     built = st.session_state.get("built_voice")
     if built and Path(built).exists() and Path(built).parent == person.dir:
-        st.success(f"Voz salva em `voices/{person.slug}/{Path(built).name}` e selecionada na barra lateral.")
+        st.success(f"Voz salva em `voices/{person.slug}/{Path(built).name}`. Já pode ser usada em **Sintetizar**.")
         st.audio(built)
         audio, sr = sf.read(built, dtype="float32")
         show_audio_metrics(analyze_audio(audio, sr))
@@ -193,6 +196,5 @@ with st.expander("🎙️ Gravação livre ou envio de arquivo"):
             st.warning(f"`voices/{person.slug}/{target.name}` já existe e será sobrescrito.")
         if st.button("Salvar voz", type="primary", key=f"free_save_{person.slug}"):
             target.write_bytes(source.getvalue())
-            st.session_state["pending_voice"] = target.name
             st.success(f"Voz salva em `voices/{person.slug}/{target.name}`.")
             st.rerun()

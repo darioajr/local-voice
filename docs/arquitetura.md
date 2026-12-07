@@ -13,9 +13,9 @@ synthesize.py, record.py ──► engines.py, people.py
 | Módulo | Responsabilidade | Depende do Streamlit? |
 |---|---|---|
 | `engines.py` | Interface `Engine` e motores (Chatterbox, XTTS v2): arquivos, idiomas, parâmetros, carga e geração | Não |
-| `people.py` | Pessoas (perfis em `voices/<pessoa>/`), migração do layout antigo, leitura de roteiros `Nome: fala` | Não |
+| `people.py` | Pessoas (perfis em `voices/<pessoa>/`), migração do layout antigo | Não |
 | `common.py` | Caminhos (`voices/`, `output/`), cache do modelo, `synthesize_to_file`, sliders dos parâmetros, análise de áudio | Sim |
-| `app.py` | Navegação (`st.navigation`) e barra lateral (motor e voz) | Sim |
+| `app.py` | Navegação (`st.navigation`) e barra lateral (motor) | Sim |
 | `views/` | Uma página por arquivo | Sim |
 | `training_texts.py` | Dados: roteiro de leitura e checklist fonética | Não |
 | `synthesize.py` | CLI e função `synthesize()` reutilizável | Não |
@@ -30,13 +30,14 @@ Ficam em `st.session_state`:
 | Chave | Conteúdo |
 |---|---|
 | `engine_key` | Motor escolhido na barra lateral |
-| `person_slug` | Pessoa escolhida na barra lateral |
-| `pending_person` | Pedido de troca de pessoa (ex.: logo após criar uma) |
-| `synth_mode` | *Uma pessoa* ou *Diálogo* na página Sintetizar |
-| `voice_select` / `voice_path` | Nome e caminho da voz de referência |
-| `pending_voice` | Pedido de troca de voz feito por uma página (aplicado no próximo rerun, antes do widget existir) |
-| `last_output`, `last_elapsed` | Último áudio gerado em *Sintetizar* |
+| `person_slug` | Pessoa escolhida em *Treinar gravação* |
+| `synth_people` | Perfis escolhidos em *Sintetizar* |
+| `synth_text`, `synth_per_person` | Texto comum e opção de um texto por perfil |
+| `last_outputs` | Áudios da última geração em *Sintetizar* (nome, caminho, tempo) |
 | `built_voice` | Última voz montada em *Treinar gravação* |
+
+O Streamlit descarta o estado dos widgets ao trocar de página. O `app.py` reatribui as
+chaves que precisam sobreviver (`person_slug`, `synth_*`).
 
 ## Cache do modelo
 
@@ -78,18 +79,16 @@ voices/
 
 ## Fluxo de uma geração
 
-1. `views/sintetizar.py` lê o texto, o idioma e os parâmetros (`render_params(engine)`).
-   No modo diálogo, `people.parse_script()` lê o roteiro e cada linha vira um
-   `Segment(texto, voz, nome)`. No modo uma pessoa, é um único `Segment`.
-2. `common.synthesize_to_file()` pega o modelo do cache, entra na fila de geração e chama
-   `engine.synthesize_segments()`, que:
-   1. divide cada trecho em partes de até `engine.max_chars` caracteres (`split_text`:
-      frases e, se uma frase passar do limite, palavras);
-   2. chama `engine.prepare()` **uma vez por voz** para analisá-la;
+1. `views/sintetizar.py` lê os perfis, o texto, o idioma e os parâmetros
+   (`render_params(engine)`) e monta uma lista de `(pessoa, voz, texto)`.
+2. Para cada item, `common.synthesize_to_file()` pega o modelo do cache, entra na fila de
+   geração e chama `engine.synthesize()`, que:
+   1. divide o texto em partes de até `engine.max_chars` caracteres (`split_text`: frases
+      e, se uma frase passar do limite, palavras);
+   2. chama `engine.prepare()` uma vez para analisar a voz;
    3. chama `engine.generate_chunk()` para cada parte, corta o silêncio das pontas
-      (`trim_silence`) e emenda: 0,25 s entre partes do mesmo trecho e `segment_pause`
-      (padrão 0,5 s) entre trechos, isto é, entre falas.
-3. O resultado `(áudio float32 mono, sample_rate)` é salvo em WAV PCM 16 bits em
+      (`trim_silence`) e emenda com pausas de 0,25 s.
+3. Cada resultado `(áudio float32 mono, sample_rate)` é salvo em WAV PCM 16 bits em
    `output/<prefixo>_<motor>_<data>.wav`.
 
 ### Progresso

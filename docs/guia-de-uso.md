@@ -15,51 +15,45 @@ Aparece em todas as páginas.
   - `online`: sem cópia local, carrega do cache do Hugging Face e pode baixar;
   - `não baixado`: só funciona depois do download (caso do XTTS v2).
 - **Dispositivo**: onde o modelo roda (CUDA, MPS ou CPU).
-- **Pessoa**: de quem são as gravações e a voz. Tudo de uma pessoa fica em
-  `voices/<pessoa>/`.
-- **Voz de referência**: as vozes da pessoa escolhida, com player para conferir. Uma
-  pessoa pode ter várias (ex.: `dario.wav`, `dario_formal.wav`).
-- **👥 Gerenciar pessoas**: adicionar, renomear e apagar pessoas. Apagar remove todas as
-  gravações e vozes da pessoa e pede confirmação antes.
 
 Trocar de motor libera o anterior da memória. O novo é carregado na primeira geração:
 leva de 10 a 40 s, e as gerações seguintes são mais rápidas.
 
+## 👥 Perfis de voz
+
+Cadastro das pessoas, sem limite de quantidade. Tudo de uma pessoa fica em
+`voices/<pessoa>/`.
+
+1. Digite o nome.
+2. Grave de 10 a 60 s de voz ou envie um áudio. Também dá para cadastrar só o nome e
+   gravar depois.
+3. Clique em **Cadastrar perfil**.
+
+Abaixo fica a lista de perfis, com as vozes de cada um:
+
+- **🎤 Gravar** abre *Treinar gravação* com a pessoa já escolhida;
+- **Editar** renomeia ou apaga. Apagar remove todas as gravações e vozes da pessoa e pede
+  confirmação antes.
+
 ## 🗣️ Sintetizar
 
-Dois modos, escolhidos no topo da página.
+Gera **um áudio para cada perfil escolhido**.
 
-### Uma pessoa
+1. Em **Perfis de voz**, escolha um ou mais, ou clique em **Todos**. Só aparecem perfis
+   com voz gravada.
+2. Escreva o texto, que será falado por todos. Para dar um texto a cada um, ligue **Texto
+   diferente para cada perfil**; quem ficar sem texto não é gerado.
+3. Se uma pessoa tem mais de uma voz (ex.: `dario.wav`, `dario_formal.wav`), escolha qual
+   usar.
+4. Escolha o idioma. A lista muda conforme o motor.
+5. Opcional: dê um nome ao arquivo e ajuste os **parâmetros avançados**. Sem nome, o
+   arquivo sai como `maria_chatterbox_20261206_101500.wav`; com nome, como
+   `nome_maria_chatterbox_20261206_101500.wav`.
+6. Clique em **Gerar áudio**. Cada resultado aparece com player e download, e fica em
+   `output/`. Com mais de um, **Baixar todos (ZIP)** junta tudo.
 
-Fala o texto com a pessoa e a voz escolhidas na barra lateral.
-
-1. Escreva o texto.
-2. Escolha o idioma. A lista muda conforme o motor.
-3. Opcional: dê um nome ao arquivo. O app acrescenta motor, data e hora
-   (`nome_chatterbox_20261206_101500.wav`).
-4. Opcional: ajuste os **parâmetros avançados**.
-5. Clique em **Gerar áudio**. O resultado toca na página e fica em `output/`.
-
-### Diálogo (várias pessoas)
-
-Escreva um roteiro com uma fala por linha, no formato `Nome: fala`:
-
-```text
-Dario: Oi, Maria! Tudo bem com você?
-Maria: Tudo ótimo! E aí, como foi a viagem?
-Dario: Foi incrível. Depois te mostro as fotos.
-```
-
-- O nome é comparado com as pessoas cadastradas sem diferenciar maiúsculas e acentos
-  (`joao` casa com *João*).
-- Linha sem `Nome:` continua a fala anterior.
-- A página lista as pessoas do roteiro e deixa escolher a voz de cada uma (vem marcada a
-  voz padrão da pessoa).
-- Nome sem pessoa cadastrada gera um aviso, com a lista de nomes válidos.
-- Em **Parâmetros avançados**, **Pausa entre falas** define o silêncio entre uma fala e
-  outra (padrão 0,5 s).
-- Cada voz é analisada uma vez só, mesmo que a pessoa fale várias vezes. O arquivo sai
-  como `dialogo_<motor>_<data>.wav`.
+Os perfis são gerados um de cada vez, então o tempo total cresce com a quantidade. Se um
+falhar, os outros continuam.
 
 ### Progresso e textos longos
 
@@ -70,12 +64,12 @@ A página avisa antes quantas partes serão geradas.
 Durante a geração, a barra mostra:
 
 ```text
-Parte 3/6 · gerando · ~4.2 s de áudio · 87 s decorridos
+Perfil 2/3 · Maria · Parte 3/6 · gerando · ~4.2 s de áudio · 87 s decorridos
 "Lembro das manhãs de domingo, do cheiro de café…"
 ```
 
-- **Parte**: qual trecho do texto está sendo gerado agora (aparece embaixo). No diálogo,
-  mostra também quem está falando.
+- **Perfil**: de quem é a voz que está sendo gerada.
+- **Parte**: qual trecho do texto está sendo gerado agora (aparece embaixo).
 - **~s de áudio**: quanto da parte atual já foi gerado (só no Chatterbox). Se esse número
   sobe, está gerando.
 - **Decorridos**: tempo desde o início.
@@ -108,10 +102,9 @@ Para uma fala expressiva, teste exaggeration 0,7 com CFG weight 0,3.
 
 ## 🎤 Treinar gravação
 
-Monta a voz de referência **da pessoa selecionada na barra lateral**, a partir de um
-roteiro com cobertura fonética. O primeiro trecho já vem com o nome da pessoa. Para
-gravar outra pessoa, troque na barra lateral: cada uma tem seus próprios takes. Detalhes
-em [gravacao.md](gravacao.md).
+Monta a voz de referência da pessoa escolhida em **Quem vai gravar**, a partir de um
+roteiro com cobertura fonética. O primeiro trecho já vem com o nome da pessoa, e cada uma
+tem seus próprios takes. Detalhes em [gravacao.md](gravacao.md).
 
 1. Abra a aba de um trecho, leia o texto em destaque e clique no microfone.
    O navegador pede permissão para usar o microfone na primeira vez.
@@ -120,8 +113,8 @@ em [gravacao.md](gravacao.md).
    Para refazer, apague o take e grave de novo.
 4. Em **Montar voz de referência**, escolha os takes e a ordem (o primeiro pesa mais),
    o nome da voz, a pausa entre takes e o corte de silêncio.
-5. **Montar e salvar voz** cria `voices/<pessoa>/<nome>.wav` com pico normalizado em -1 dBFS e já
-   seleciona essa voz na barra lateral.
+5. **Montar e salvar voz** cria `voices/<pessoa>/<nome>.wav` com pico normalizado em -1 dBFS, já
+   disponível em *Sintetizar*.
 6. **Ouvir teste com esta voz** gera uma frase curta com o motor atual.
 
 A seção **Gravação livre ou envio de arquivo** salva um áudio qualquer como voz da pessoa,
@@ -154,28 +147,23 @@ Mais em [modo-offline.md](modo-offline.md).
 .venv/bin/python synthesize.py "Texto" \
     --engine xtts_v2 --lang pt \
     --voice voices/dario/dario.wav --output saida.wav
-.venv/bin/python synthesize.py --dialogo roteiro.txt --pausa 0.7
+.venv/bin/python synthesize.py "Texto" --pessoa maria --pessoa joao  # um áudio por pessoa
+.venv/bin/python synthesize.py "Texto" --todas       # todas as pessoas com voz
 .venv/bin/python synthesize.py --list-pessoas        # pessoas e vozes
 .venv/bin/python synthesize.py --list-engines        # motores, estado e idiomas
 ```
 
 Sem `--output`, o arquivo vai para `output/audio.wav`. Sem `--pessoa` nem `--voice`, usa a
-primeira pessoa com voz. A CLI usa os parâmetros padrão de cada motor. O arquivo de
-`--dialogo` usa o mesmo formato `Nome: fala` da interface.
+primeira pessoa com voz. A CLI usa os parâmetros padrão de cada motor. Com
+várias pessoas, cada uma gera o seu arquivo: `output/audio_maria.wav`, `output/audio_joao.wav`.
 
 Também é possível usar como biblioteca:
 
 ```python
-from synthesize import synthesize
-
-from engines import Segment
-from synthesize import synthesize, synthesize_segments
+from synthesize import people_with_voice, synthesize, synthesize_people
 
 synthesize("Bom dia!", voice="voices/dario/dario.wav", exaggeration=0.7, output="bom_dia.wav")
-synthesize_segments(
-    [Segment("Oi!", "voices/dario/dario.wav"), Segment("Olá!", "voices/maria/maria.wav")],
-    output="conversa.wav",
-)
+synthesize_people("Bom dia!", people_with_voice(), output="bom_dia.wav")  # bom_dia_<pessoa>.wav
 ```
 
 `record.py` grava pelo terminal: `python record.py "Maria" 45` cria a pessoa, se não
@@ -192,7 +180,7 @@ Para outras pessoas usarem o app de outros computadores ou celulares na mesma re
 
 e acesse `http://<ip-deste-computador>:8501`.
 
-- Cada navegador tem a própria sessão (pessoa, motor e textos independentes).
+- Cada navegador tem a própria sessão (perfis escolhidos, motor e textos independentes).
 - O modelo é um só no servidor, então as gerações entram numa **fila**: quem clicar
   enquanto outra geração roda vê "Aguardando a vez" e começa logo depois.
 - **Gravar pelo navegador fora do `localhost` exige HTTPS** (regra dos navegadores para o

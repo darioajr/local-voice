@@ -1,21 +1,20 @@
 # 🎙️ LocalVoice
 
-Clonagem de voz local para várias pessoas: cada pessoa grava alguns minutos de voz e o
-app gera fala a partir de qualquer texto (ou diálogos entre elas), em português e em mais
-de 20 idiomas, **sem depender de serviços na nuvem**.
+Clonagem de voz local para várias pessoas: cadastre quantos perfis de voz quiser, escolha
+quais vão falar e gere um áudio para cada um a partir de qualquer texto, em português e em
+mais de 20 idiomas, **sem depender de serviços na nuvem**.
 
 Interface em Streamlit, motores de voz intercambiáveis (Chatterbox e Coqui XTTS v2) e
 modo offline completo.
 
 ## Funcionalidades
 
-- **Várias pessoas** – cada pessoa tem o próprio perfil, com gravações e vozes separadas.
-  Escolha quem está gravando ou falando na barra lateral.
-- **Sintetizar** – digite um texto, escolha idioma e motor, ajuste expressividade e
-  velocidade, ouça e baixe o WAV. Textos longos são divididos automaticamente, com barra
-  de progresso.
-- **Diálogos** – escreva um roteiro `Nome: fala` e cada linha sai com a voz da pessoa
-  certa, num áudio só.
+- **Perfis de voz** – cadastre quantas pessoas quiser, gravando ou enviando um áudio. Cada
+  uma tem gravações e vozes separadas.
+- **Sintetizar** – escolha um ou mais perfis (ou todos) e digite o texto: cada perfil gera
+  o seu próprio áudio. O texto pode ser o mesmo para todos ou um para cada. Ouça e baixe
+  cada WAV, ou todos num ZIP. Textos longos são divididos automaticamente, com barra de
+  progresso.
 - **Treinar gravação** – roteiro de leitura em português que cobre todos os sons da
   língua (vogais, nasais, ditongos, consoantes, encontros, entonações). Grave trecho por
   trecho, veja a qualidade de cada take (volume, distorção e ruído) e junte os melhores
@@ -59,18 +58,18 @@ O navegador abre em `http://localhost:8501`. Na primeira vez:
 
 1. **Modelos offline** → baixe o Chatterbox (e o XTTS v2, se quiser; ele exige aceitar a
    licença CPML).
-2. Barra lateral → **👥 Gerenciar pessoas** → adicione cada pessoa.
-3. **Treinar gravação** → com a pessoa selecionada, leia e grave os 8 trechos e clique em
-   **Montar e salvar voz**. Repita para cada pessoa.
-4. **Sintetizar** → *Uma pessoa* (texto com a voz escolhida) ou *Diálogo* (roteiro com
-   várias pessoas) → **Gerar áudio**.
+2. **Perfis de voz** → cadastre cada pessoa, gravando ou enviando um áudio na hora.
+3. Opcional, para melhor qualidade: **Treinar gravação** → escolha a pessoa, leia e grave
+   os 8 trechos e clique em **Montar e salvar voz**.
+4. **Sintetizar** → escolha os perfis, escreva o texto e clique em **Gerar áudio**.
 
 Pela linha de comando:
 
 ```bash
 .venv/bin/python synthesize.py "Olá, esta é a minha voz." --pessoa dario
 .venv/bin/python synthesize.py "Olá!" --engine xtts_v2 --lang pt --voice voices/dario/dario.wav --output ola.wav
-.venv/bin/python synthesize.py --dialogo roteiro.txt     # linhas "Nome: fala"
+.venv/bin/python synthesize.py "Olá!" --pessoa dario --pessoa maria   # um áudio por perfil
+.venv/bin/python synthesize.py "Olá!" --todas                         # todos os perfis
 .venv/bin/python synthesize.py --list-pessoas
 .venv/bin/python synthesize.py --list-engines
 ```
@@ -79,14 +78,15 @@ Pela linha de comando:
 
 ```text
 LocalVoice/
-├── app.py              # entrada do Streamlit: navegação e barra lateral (motor, pessoa, voz)
+├── app.py              # entrada do Streamlit: navegação e barra lateral (motor)
 ├── engines.py          # motores de voz (interface Engine, Chatterbox, XTTS v2)
-├── people.py           # pessoas (perfis), migração de layout, roteiros de diálogo
+├── people.py           # pessoas (perfis de voz), migração de layout
 ├── common.py           # caminhos, cache do modelo, síntese, análise de áudio
 ├── training_texts.py   # roteiro de leitura com cobertura fonética
 ├── synthesize.py       # síntese pela linha de comando
 ├── record.py           # gravação simples pelo terminal (→ voices/<pessoa>/<pessoa>.wav)
 ├── views/
+│   ├── perfis.py
 │   ├── sintetizar.py
 │   ├── treinar.py
 │   ├── historico.py
