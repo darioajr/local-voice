@@ -57,6 +57,18 @@ def split_text(text: str, max_chars: int) -> list[str]:
     return _pack(pieces, max_chars)
 
 
+def trim_silence(wav: np.ndarray, sr: int, top_db: float = 40, pad: float = 0.05) -> np.ndarray:
+    """Corta silêncio do começo e do fim (o XTTS às vezes gera segundos de silêncio nas
+    pontas de falas curtas), mantendo `pad` segundos de folga para não cortar respiração."""
+    import librosa
+
+    if wav.size == 0:
+        return wav
+    _, (start, end) = librosa.effects.trim(wav, top_db=top_db)
+    margin = int(pad * sr)
+    return wav[max(start - margin, 0): min(end + margin, len(wav))]
+
+
 def _pack(parts: list[str], max_chars: int) -> list[str]:
     """Junta pedaços consecutivos (separados por espaço) sem passar de max_chars."""
     packed: list[str] = []
@@ -205,6 +217,7 @@ class Engine:
 
             wav, sr = self.generate_chunk(model, conds[seg.voice_path], chunk, language,
                                           dict(params), on_step)
+            wav = trim_silence(wav, sr)  # as pausas entre partes ficam só as configuradas
             if pieces:
                 same_segment = jobs[i - 1][0] is seg
                 gap = self.pause_seconds if same_segment else segment_pause

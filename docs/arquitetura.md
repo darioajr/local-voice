@@ -2,16 +2,18 @@
 
 ## Módulos
 
-```
+```text
 app.py ──► views/*.py ──► common.py ──► engines.py ──► chatterbox / TTS (coqui)
-                 │                                ▲
-                 └──► training_texts.py           │
-synthesize.py ────────────────────────────────────┘
+               │              │
+               └──────────────┴──► people.py, training_texts.py
+
+synthesize.py, record.py ──► engines.py, people.py
 ```
 
 | Módulo | Responsabilidade | Depende do Streamlit? |
 |---|---|---|
 | `engines.py` | Interface `Engine` e motores (Chatterbox, XTTS v2): arquivos, idiomas, parâmetros, carga e geração | Não |
+| `people.py` | Pessoas (perfis em `voices/<pessoa>/`), migração do layout antigo, leitura de roteiros `Nome: fala` | Não |
 | `common.py` | Caminhos (`voices/`, `output/`), cache do modelo, `synthesize_to_file`, sliders dos parâmetros, análise de áudio | Sim |
 | `app.py` | Navegação (`st.navigation`) e barra lateral (motor e voz) | Sim |
 | `views/` | Uma página por arquivo | Sim |
@@ -28,6 +30,9 @@ Ficam em `st.session_state`:
 | Chave | Conteúdo |
 |---|---|
 | `engine_key` | Motor escolhido na barra lateral |
+| `person_slug` | Pessoa escolhida na barra lateral |
+| `pending_person` | Pedido de troca de pessoa (ex.: logo após criar uma) |
+| `synth_mode` | *Uma pessoa* ou *Diálogo* na página Sintetizar |
 | `voice_select` / `voice_path` | Nome e caminho da voz de referência |
 | `pending_voice` | Pedido de troca de voz feito por uma página (aplicado no próximo rerun, antes do widget existir) |
 | `last_output`, `last_elapsed` | Último áudio gerado em *Sintetizar* |
@@ -45,14 +50,45 @@ def load_model(engine_key, device, local): ...
 - `local` entra na chave do cache, então baixar a cópia offline força recarregar dela.
 - As ações de download, teste e remoção em *Modelos offline* chamam `load_model.clear()`.
 
+### Fila de geração
+
+O modelo em cache é compartilhado por **todas as sessões** (cada navegador conectado é
+uma sessão). Os motores guardam estado durante a geração (o Chatterbox guarda a voz
+preparada em `model.conds`), então duas gerações simultâneas se atrapalhariam.
+`common.generation_lock()` (um `threading.Lock` em `st.cache_resource`) deixa uma geração
+por vez. Quem chega enquanto outra roda vê "Aguardando a vez".
+
+## Pessoas
+
+```text
+voices/
+├── dario/
+│   ├── pessoa.json          # {"name": "Dario"}
+│   ├── dario.wav            # voz padrão (mesmo nome da pasta)
+│   ├── dario_formal.wav     # outras vozes da pessoa
+│   └── takes/01_apresentacao.wav …
+└── maria/ …
+```
+
+- O slug (nome da pasta) vem do nome, sem acentos (`João Silva` → `joao_silva`) e não
+  muda ao renomear: só o `pessoa.json` é reescrito.
+- A voz padrão é a que tem o nome da pasta; senão, a primeira em ordem alfabética.
+- `migrate_legacy_layout()` roda a cada `list_people()` e move o layout antigo
+  (`voices/*.wav`, `voices/takes/`) para `voices/<pessoa>/`. Só move, nunca sobrescreve.
+
 ## Fluxo de uma geração
 
 1. `views/sintetizar.py` lê o texto, o idioma e os parâmetros (`render_params(engine)`).
-2. `common.synthesize_to_file()` pega o modelo do cache e chama `engine.synthesize()`, que:
-   1. divide o texto em partes de até `engine.max_chars` caracteres (`split_text`: frases,
-      depois vírgulas, depois palavras);
-   2. chama `engine.prepare()` **uma vez** para analisar a voz de referência;
-   3. chama `engine.generate_chunk()` para cada parte e emenda com pausas de 0,25 s.
+   No modo diálogo, `people.parse_script()` lê o roteiro e cada linha vira um
+   `Segment(texto, voz, nome)`. No modo uma pessoa, é um único `Segment`.
+2. `common.synthesize_to_file()` pega o modelo do cache, entra na fila de geração e chama
+   `engine.synthesize_segments()`, que:
+   1. divide cada trecho em partes de até `engine.max_chars` caracteres (`split_text`:
+      frases e, se uma frase passar do limite, palavras);
+   2. chama `engine.prepare()` **uma vez por voz** para analisá-la;
+   3. chama `engine.generate_chunk()` para cada parte, corta o silêncio das pontas
+      (`trim_silence`) e emenda: 0,25 s entre partes do mesmo trecho e `segment_pause`
+      (padrão 0,5 s) entre trechos, isto é, entre falas.
 3. O resultado `(áudio float32 mono, sample_rate)` é salvo em WAV PCM 16 bits em
    `output/<prefixo>_<motor>_<data>.wav`.
 
@@ -83,10 +119,10 @@ informa só a troca de parte.
 ## Fluxo da montagem de voz
 
 1. Cada take é gravado com `st.audio_input(sample_rate=44100)`, analisado
-   (`common.analyze_audio`) e salvo em `voices/takes/<id>.wav`.
+   (`common.analyze_audio`) e salvo em `voices/<pessoa>/takes/<id>.wav`.
 2. **Montar e salvar voz**: para cada take escolhido, converte para mono, reamostra para
    44,1 kHz se preciso, corta silêncio das pontas (`librosa.effects.trim`), concatena com
-   pausas, normaliza o pico em -1 dBFS e salva em `voices/<nome>.wav`.
+   pausas, normaliza o pico em -1 dBFS e salva em `voices/<pessoa>/<nome>.wav`.
 
 ## Adicionar um motor
 

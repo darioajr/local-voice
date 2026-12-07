@@ -1,15 +1,21 @@
 # 🎙️ LocalVoice
 
-Clonagem de voz local: grave alguns minutos da sua voz e gere fala a partir de qualquer
-texto, em português e em mais de 20 idiomas, **sem depender de serviços na nuvem**.
+Clonagem de voz local para várias pessoas: cada pessoa grava alguns minutos de voz e o
+app gera fala a partir de qualquer texto (ou diálogos entre elas), em português e em mais
+de 20 idiomas, **sem depender de serviços na nuvem**.
 
 Interface em Streamlit, motores de voz intercambiáveis (Chatterbox e Coqui XTTS v2) e
 modo offline completo.
 
 ## Funcionalidades
 
+- **Várias pessoas** – cada pessoa tem o próprio perfil, com gravações e vozes separadas.
+  Escolha quem está gravando ou falando na barra lateral.
 - **Sintetizar** – digite um texto, escolha idioma e motor, ajuste expressividade e
-  velocidade, ouça e baixe o WAV.
+  velocidade, ouça e baixe o WAV. Textos longos são divididos automaticamente, com barra
+  de progresso.
+- **Diálogos** – escreva um roteiro `Nome: fala` e cada linha sai com a voz da pessoa
+  certa, num áudio só.
 - **Treinar gravação** – roteiro de leitura em português que cobre todos os sons da
   língua (vogais, nasais, ditongos, consoantes, encontros, entonações). Grave trecho por
   trecho, veja a qualidade de cada take (volume, distorção e ruído) e junte os melhores
@@ -53,33 +59,39 @@ O navegador abre em `http://localhost:8501`. Na primeira vez:
 
 1. **Modelos offline** → baixe o Chatterbox (e o XTTS v2, se quiser; ele exige aceitar a
    licença CPML).
-2. **Treinar gravação** → leia e grave os 8 trechos e clique em **Montar e salvar voz**.
-3. **Sintetizar** → escreva o texto e clique em **Gerar áudio**.
+2. Barra lateral → **👥 Gerenciar pessoas** → adicione cada pessoa.
+3. **Treinar gravação** → com a pessoa selecionada, leia e grave os 8 trechos e clique em
+   **Montar e salvar voz**. Repita para cada pessoa.
+4. **Sintetizar** → *Uma pessoa* (texto com a voz escolhida) ou *Diálogo* (roteiro com
+   várias pessoas) → **Gerar áudio**.
 
 Pela linha de comando:
 
 ```bash
-.venv/bin/python synthesize.py "Olá, esta é a minha voz."              # Chatterbox, voices/dario.wav
-.venv/bin/python synthesize.py "Olá!" --engine xtts_v2 --lang pt --voice voices/dario.wav --output ola.wav
+.venv/bin/python synthesize.py "Olá, esta é a minha voz." --pessoa dario
+.venv/bin/python synthesize.py "Olá!" --engine xtts_v2 --lang pt --voice voices/dario/dario.wav --output ola.wav
+.venv/bin/python synthesize.py --dialogo roteiro.txt     # linhas "Nome: fala"
+.venv/bin/python synthesize.py --list-pessoas
 .venv/bin/python synthesize.py --list-engines
 ```
 
 ## Estrutura do projeto
 
-```
+```text
 LocalVoice/
-├── app.py              # entrada do Streamlit: navegação e barra lateral (motor, voz)
+├── app.py              # entrada do Streamlit: navegação e barra lateral (motor, pessoa, voz)
 ├── engines.py          # motores de voz (interface Engine, Chatterbox, XTTS v2)
+├── people.py           # pessoas (perfis), migração de layout, roteiros de diálogo
 ├── common.py           # caminhos, cache do modelo, síntese, análise de áudio
 ├── training_texts.py   # roteiro de leitura com cobertura fonética
 ├── synthesize.py       # síntese pela linha de comando
-├── record.py           # gravação simples pelo terminal (30 s → voices/dario.wav)
+├── record.py           # gravação simples pelo terminal (→ voices/<pessoa>/<pessoa>.wav)
 ├── views/
 │   ├── sintetizar.py
 │   ├── treinar.py
 │   ├── historico.py
 │   └── modelos.py
-├── voices/             # vozes de referência (.wav); takes/ guarda os trechos do roteiro
+├── voices/<pessoa>/    # pessoa.json, vozes de referência (.wav) e takes/ do roteiro
 ├── output/             # áudios gerados
 └── models/             # cópias offline: models/chatterbox/, models/xtts_v2/
 ```
@@ -98,5 +110,6 @@ LocalVoice/
   (Perth) que identifica o conteúdo como sintético.
 - **XTTS v2** (Coqui): [Coqui Public Model License](https://coqui.ai/cpml), que **proíbe uso
   comercial** do modelo e do áudio gerado.
+- Gravações de voz são dados pessoais: `voices/` fica fora do git (`.gitignore`).
 - Clone apenas a sua própria voz ou a de quem autorizou explicitamente. Não use a voz
   gerada para se passar por outra pessoa nem para enganar alguém.

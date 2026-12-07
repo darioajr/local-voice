@@ -98,11 +98,14 @@ de leitura no total. Cada um foca um grupo de sons e um estilo de fala:
 - **Locução formal**: comece pelo trecho 8 (*Tom profissional*).
 - **Conversa animada**: comece pelo trecho 5 (*Perguntas e exclamações*).
 
-Você pode montar várias vozes a partir dos mesmos takes, com nomes diferentes
-(`dario_formal`, `dario_animado`), e trocar na barra lateral.
+Você pode montar várias vozes da mesma pessoa a partir dos mesmos takes, com nomes
+diferentes (`dario_formal`, `dario_animado`), e trocar na barra lateral.
+
+Cada pessoa tem seus próprios takes (`voices/<pessoa>/takes/`): para gravar outra pessoa,
+selecione-a na barra lateral antes.
 
 ### Adaptar o roteiro
 
 Edite `PASSAGES` em `training_texts.py`. Cada item tem `id` (nome do arquivo do take),
-`title`, `style`, `goal`, `text` e `covers`. Trocar o `id` de um trecho faz o take
-antigo deixar de aparecer.
+`title`, `style`, `goal`, `text` e `covers`. Em `text`, `{nome}` é trocado pelo nome da
+pessoa selecionada. Trocar o `id` de um trecho faz o take antigo deixar de aparecer.
